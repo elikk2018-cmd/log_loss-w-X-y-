@@ -1,0 +1,141 @@
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.datasets import make_classification
+from sklearn.metrics import accuracy_score, confusion_matrix, classification_report
+
+def log_loss(w, X, y):
+    n_samples = X.shape[0]
+    
+    z = np.dot(X, w)
+    sigmoid = 1 / (1 + np.exp(-z))
+    
+    epsilon = 1e-15
+    sigmoid = np.clip(sigmoid, epsilon, 1 - epsilon)
+    
+    loss = -np.mean(y * np.log(sigmoid) + (1 - y) * np.log(1 - sigmoid))
+    grad = (1 / n_samples) * np.dot(X.T, (sigmoid - y))
+    
+    return loss, grad
+
+def optimize(w, X, y, n_iterations, eta):
+    losses = []
+    
+    for i in range(n_iterations):
+        loss, grad = log_loss(w, X, y)
+        w = w - eta * grad
+        losses.append(loss)
+        
+        if i % 100 == 0:
+            print(f"Итерация {i}: loss = {loss:.6f}")
+    
+    return w, losses
+
+def predict(w, X, b=0.5):
+    z = np.dot(X, w)
+    sigmoid = 1 / (1 + np.exp(-z))
+    y_predicted = (sigmoid >= b).astype(int)
+    
+    return y_predicted, sigmoid
+
+np.random.seed(42)
+X, y = make_classification(
+    n_samples=500,
+    n_features=2,
+    n_informative=2,
+    n_redundant=0,
+    n_clusters_per_class=1,
+    flip_y=0.1,
+    random_state=42
+)
+
+X_with_bias = np.c_[np.ones(X.shape[0]), X]
+n_features = X_with_bias.shape[1]
+w_initial = np.random.randn(n_features) * 0.01
+
+n_iterations = 1000
+eta = 0.1
+
+print("Начинаем обучение модели...")
+w_optimized, losses = optimize(w_initial, X_with_bias, y, n_iterations, eta)
+print("Обучение завершено!")
+
+y_pred, probabilities = predict(w_optimized, X_with_bias)
+
+accuracy = accuracy_score(y, y_pred)
+print(f"\nТочность модели: {accuracy:.4f}")
+print(f"\nМатрица ошибок:\n{confusion_matrix(y, y_pred)}")
+print(f"\nОтчет по классификации:\n{classification_report(y, y_pred)}")
+
+fig, axes = plt.subplots(1, 2, figsize=(15, 5))
+
+axes[0].plot(range(len(losses)), losses, 'b-', linewidth=2)
+axes[0].set_xlabel('Итерация')
+axes[0].set_ylabel('Функция потерь')
+axes[0].set_title('Изменение функции потерь в процессе обучения')
+axes[0].grid(True, alpha=0.3)
+
+xx, yy = np.meshgrid(
+    np.linspace(X[:, 0].min() - 1, X[:, 0].max() + 1, 100),
+    np.linspace(X[:, 1].min() - 1, X[:, 1].max() + 1, 100)
+)
+
+grid = np.c_[xx.ravel(), yy.ravel()]
+grid_with_bias = np.c_[np.ones(grid.shape[0]), grid]
+
+_, Z_prob = predict(w_optimized, grid_with_bias, b=0.5)
+Z = Z_prob.reshape(xx.shape)
+
+contour = axes[1].contourf(xx, yy, Z, alpha=0.3, cmap='coolwarm')
+axes[1].scatter(X[y == 0, 0], X[y == 0, 1], c='blue', 
+                edgecolors='k', label='Класс 0', alpha=0.7)
+axes[1].scatter(X[y == 1, 0], X[y == 1, 1], c='red', 
+                edgecolors='k', label='Класс 1', alpha=0.7)
+axes[1].set_xlabel('Признак 1')
+axes[1].set_ylabel('Признак 2')
+axes[1].set_title('Разделяющая граница логистической регрессии')
+axes[1].legend()
+axes[1].grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+
+print("\n" + "="*60)
+print("ОТВЕТЫ НА ДОПОЛНИТЕЛЬНЫЕ ВОПРОСЫ")
+print("="*60)
+
+print("\n1. Как влияет размер шага eta на сходимость алгоритма?")
+print("   - Слишком большой eta: алгоритм может расходиться или 'перескакивать' через минимум")
+print("   - Слишком маленький eta: медленная сходимость, может застревать в локальных минимумах")
+print("   - Оптимальный eta: обеспечивает устойчивую и быструю сходимость")
+
+print("\n2. Что произойдет, если выбрать слишком маленькое или слишком большое количество итераций n_iterations?")
+print("   - Слишком маленькое: модель не успеет сойтись к оптимальным весам")
+print("   - Слишком большое: переобучение и бесполезные вычисления после достижения сходимости")
+print("   - Рекомендация: использовать early stopping при достижении заданной точности")
+
+print("\n3. Почему логистическая регрессия подходит для задач только бинарной классификации?")
+print("   - Сигмоидная функция возвращает значения в диапазоне (0, 1), которые интерпретируются как вероятность")
+print("   - Для многоклассовой классификации требуются модификации (One-vs-Rest, Softmax)")
+print("   - Бинарная природа вытекает из порогового правила принятия решений (0.5)")
+
+print("\n" + "="*60)
+print("ЭКСПЕРИМЕНТЫ С РАЗНЫМИ ПАРАМЕТРАМИ")
+print("="*60)
+
+etas = [0.001, 0.01, 0.1, 1.0]
+
+fig, axes = plt.subplots(2, 2, figsize=(12, 8))
+axes = axes.flatten()
+
+for idx, eta in enumerate(etas):
+    w_exp = np.random.randn(n_features) * 0.01
+    _, losses_exp = optimize(w_exp, X_with_bias, y, 1000, eta)
+    axes[idx].plot(range(len(losses_exp)), losses_exp, 'r-', linewidth=2)
+    axes[idx].set_title(f'eta = {eta}')
+    axes[idx].set_xlabel('Итерация')
+    axes[idx].set_ylabel('Loss')
+    axes[idx].grid(True, alpha=0.3)
+
+plt.suptitle('Влияние скорости обучения (eta) на сходимость', fontsize=14)
+plt.tight_layout()
+plt.show()
